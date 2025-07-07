@@ -51,38 +51,28 @@ impl Database {
         })
     }
 
-    pub(crate) fn search_blocks(&self, terms: Option<&str>) -> anyhow::Result<Vec<Block<String>>> {
+    pub(crate) fn search_blocks(&self, terms: &str) -> anyhow::Result<Vec<Block<String>>> {
+        // let terms = terms
+        //     .split_whitespace()
+        //     .map(|term| term.trim())
+        //     .collect::<Vec<_>>();
+        // let mut phrases = vec![terms.join(" "), format!("{}*", terms.join(" "))];
+        // if terms.len() > 1 {
+        //     phrases.push(terms.join("* ") + "*");
+        // }
+        //
+        // let placeholders: String = terms.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+        // let sql = format!("{SEARCH_QUERY_A}{placeholders}{SEARCH_QUERY_B}");
+        let sql = SEARCH_QUERY;
+
+        eprintln!("SQL: {sql:#?}");
+
         let mut params = vec![];
-        let mut statement = match terms {
-            Some(terms) if !terms.trim().is_empty() => {
-                // let terms = terms
-                //     .split_whitespace()
-                //     .map(|term| term.trim())
-                //     .collect::<Vec<_>>();
-                // let mut phrases = vec![terms.join(" "), format!("{}*", terms.join(" "))];
-                // if terms.len() > 1 {
-                //     phrases.push(terms.join("* ") + "*");
-                // }
-                //
-                // let placeholders: String = terms.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
-                // let sql = format!("{SEARCH_QUERY_A}{placeholders}{SEARCH_QUERY_B}");
-                let sql = SEARCH_QUERY;
+        // params.append(&mut phrases);
+        params.push(format!("{terms}*"));
+        params.push(LIMIT.to_string());
 
-                eprintln!("SQL: {sql:#?}");
-
-                // params.append(&mut phrases);
-                params.push(format!("{terms}*"));
-                params.push(LIMIT.to_string());
-
-                self.connection.prepare(&sql)?
-            }
-            _ => {
-                params.push(LIMIT.to_string());
-
-                self.connection
-                    .prepare(SEARCH_QUERY_DOCUMENTS_ON_EMPTY_PARAMS)?
-            }
-        };
+        let mut statement = self.connection.prepare(&sql)?;
 
         let blocks = statement
             .query_map(params_from_iter(params.into_iter()), |row| {

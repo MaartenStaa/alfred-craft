@@ -1,3 +1,4 @@
+use alfred::{ItemBuilder, ItemType};
 use rusqlite::{Error, Row};
 
 #[derive(Debug)]
@@ -35,5 +36,23 @@ impl Block<()> {
             document_id: self.document_id,
             document_name,
         }
+    }
+}
+
+impl Block<String> {
+    pub(crate) fn into_alfred_item(self) -> alfred::Item<'static> {
+        ItemBuilder::new(self.content)
+            .subtitle(format!("{} ⏺ {}", self.entity_type, self.document_name))
+            .arg(format!(
+                "craftdocs://open?spaceId={}&blockId={}",
+                self.space_id, self.id
+            ))
+            .type_(if self.entity_type == "document" {
+                ItemType::FileSkipCheck
+            } else {
+                ItemType::Default
+            })
+            .uid(self.id)
+            .into_item()
     }
 }
