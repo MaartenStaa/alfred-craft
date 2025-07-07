@@ -1,15 +1,15 @@
-use alfred::{ItemBuilder, ItemType};
+use alfred::ItemBuilder;
 use rusqlite::{Error, Row};
 
 #[derive(Debug)]
-pub(crate) struct Block<T> {
-    pub(crate) id: String,
-    pub(crate) space_id: String,
-    pub(crate) content: String,
-    pub(crate) type_: String,
-    pub(crate) entity_type: String,
-    pub(crate) document_id: String,
-    pub(crate) document_name: T,
+pub struct Block<T> {
+    pub id: String,
+    pub space_id: String,
+    pub content: String,
+    pub type_: String,
+    pub entity_type: String,
+    pub document_id: String,
+    pub document_name: T,
 }
 
 impl Block<()> {
@@ -47,11 +47,6 @@ impl Block<String> {
                 "craftdocs://open?spaceId={}&blockId={}",
                 self.space_id, self.id
             ))
-            .type_(if self.entity_type == "document" {
-                ItemType::FileSkipCheck
-            } else {
-                ItemType::Default
-            })
             .uid(self.id)
             .into_item()
     }
