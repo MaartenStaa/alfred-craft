@@ -1,0 +1,9 @@
+[package]
+name = "alfred-craft"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.98"
+regex = "1.11.1"
+rusqlite = "0.37.0"
