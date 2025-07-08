@@ -34,6 +34,8 @@ enum Command {
         /// Text to search for.
         terms: String,
     },
+    /// Navigate to a specific space.
+    Space,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -43,6 +45,7 @@ fn main() -> anyhow::Result<()> {
         Command::Recent => recent(),
         Command::Daily { date } => daily(date),
         Command::Search { terms } => search(terms),
+        Command::Space => spaces(),
     }?;
 
     dbg!(&result);
@@ -127,4 +130,17 @@ fn search(terms: String) -> anyhow::Result<Vec<alfred::Item<'static>>> {
     dbg!(&blocks);
 
     Ok(blocks.into_iter().map(Block::into_alfred_item).collect())
+}
+
+fn spaces() -> anyhow::Result<Vec<alfred::Item<'static>>> {
+    let spaces = get_spaces()?;
+    let tabs = ["calendar", "search", "documents"];
+
+    Ok(spaces
+        .into_iter()
+        .flat_map(|space| {
+            std::iter::once(space.as_alfred_item(None))
+                .chain(tabs.iter().map(move |tab| space.as_alfred_item(Some(tab))))
+        })
+        .collect())
 }

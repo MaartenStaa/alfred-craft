@@ -1,3 +1,4 @@
+use alfred::ItemBuilder;
 use anyhow::{anyhow, bail};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -17,6 +18,24 @@ pub struct Space {
     pub space_id: String,
     pub primary: bool,
     pub details: SpaceDetails,
+}
+
+impl Space {
+    pub fn as_alfred_item(&self, tab: Option<&str>) -> alfred::Item<'static> {
+        match tab {
+            Some(tab) => ItemBuilder::new(format!("Open {tab} in {}", self.details.name))
+                .arg(format!(
+                    "craftdocs://openspace?spaceId={}&tab={tab}",
+                    self.space_id
+                ))
+                .uid(self.space_id.clone())
+                .into_item(),
+            None => ItemBuilder::new(self.details.name.to_owned())
+                .arg(format!("craftdocs://openspace?spaceId={}", self.space_id))
+                .uid(self.space_id.clone())
+                .into_item(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -150,7 +169,8 @@ pub(crate) fn get_spaces() -> anyhow::Result<Vec<Space>> {
         }
 
         let space_id = space_id_regex
-            .find(&filename)
+            .find_iter(&filename)
+            .last()
             .map(|id| id.as_str().to_owned())
             .unwrap_or_default();
         spaces.push(Space {
