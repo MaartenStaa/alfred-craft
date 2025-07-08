@@ -1,10 +1,12 @@
 use alfred::ItemBuilder;
 use rusqlite::{Error, Row};
 
+use crate::spaces::Space;
+
 #[derive(Debug)]
-pub struct Block<T> {
+pub struct Block<'a, T> {
     pub id: String,
-    pub space_id: String,
+    pub space: &'a Space,
     pub content: String,
     pub type_: String,
     pub entity_type: String,
@@ -12,24 +14,24 @@ pub struct Block<T> {
     pub document_name: T,
 }
 
-impl Block<()> {
-    pub(crate) fn from_row(row: &Row, space_id: String) -> Result<Self, Error> {
+impl<'a> Block<'a, ()> {
+    pub(crate) fn from_row(row: &'_ Row, space: &'a Space) -> Result<Self, Error> {
         Ok(Self {
             id: row.get::<_, String>("id")?,
             content: row.get::<_, String>("content")?,
             type_: row.get::<_, String>("type")?,
             entity_type: row.get::<_, String>("entityType")?,
             document_id: row.get::<_, String>("documentID")?,
-            space_id,
+            space,
             // requires a separate query
             document_name: (),
         })
     }
 
-    pub(crate) fn with_name(self, document_name: String) -> Block<String> {
+    pub(crate) fn with_name(self, document_name: String) -> Block<'a, String> {
         Block {
             id: self.id,
-            space_id: self.space_id,
+            space: self.space,
             content: self.content,
             type_: self.type_,
             entity_type: self.entity_type,
@@ -39,13 +41,16 @@ impl Block<()> {
     }
 }
 
-impl Block<String> {
+impl<'a> Block<'a, String> {
     pub(crate) fn into_alfred_item(self) -> alfred::Item<'static> {
         ItemBuilder::new(self.content)
-            .subtitle(format!("{} ⏺ {}", self.entity_type, self.document_name))
+            .subtitle(format!(
+                "{} ⏺ {} ⏺ {}",
+                self.entity_type, self.document_name, self.space.details.name
+            ))
             .arg(format!(
                 "craftdocs://open?spaceId={}&blockId={}",
-                self.space_id, self.id
+                self.space.space_id, self.id
             ))
             .uid(self.id)
             .into_item()

@@ -101,7 +101,6 @@ fn daily(date: Option<String>) -> anyhow::Result<Vec<alfred::Item<'static>>> {
                         date, space.space_id
                     ))
                     .uid(format!("daily-note-{}-{}", space.space_id, date))
-                    // .icon(alfred::Icon::U)
                     .into_item(),
             );
         }
@@ -120,10 +119,8 @@ fn search(terms: String) -> anyhow::Result<Vec<alfred::Item<'static>>> {
     };
 
     let mut blocks = vec![];
-    for space in spaces {
-        dbg!(&space);
-        let database = Database::open(&space)?;
-        // let blocks = database.search_blocks(&terms)?;
+    for space in &spaces {
+        let database = Database::open(space)?;
         blocks.extend(database.search_blocks(&terms)?);
     }
 

@@ -38,20 +38,20 @@ LIMIT ?
 
 const LIMIT: &str = "40";
 
-pub(crate) struct Database {
-    pub(crate) space_id: String,
+pub(crate) struct Database<'a> {
+    pub(crate) space: &'a Space,
     pub(crate) connection: Connection,
 }
 
-impl Database {
-    pub(crate) fn open(space: &Space) -> anyhow::Result<Self> {
+impl<'a> Database<'a> {
+    pub(crate) fn open(space: &'a Space) -> anyhow::Result<Self> {
         Ok(Self {
-            space_id: space.space_id.clone(),
+            space,
             connection: Connection::open(&space.path)?,
         })
     }
 
-    pub(crate) fn search_blocks(&self, terms: &str) -> anyhow::Result<Vec<Block<String>>> {
+    pub(crate) fn search_blocks(&self, terms: &str) -> anyhow::Result<Vec<Block<'a, String>>> {
         // let terms = terms
         //     .split_whitespace()
         //     .map(|term| term.trim())
@@ -72,11 +72,11 @@ impl Database {
         params.push(format!("{terms}*"));
         params.push(LIMIT.to_string());
 
-        let mut statement = self.connection.prepare(&sql)?;
+        let mut statement = self.connection.prepare(sql)?;
 
         let blocks = statement
             .query_map(params_from_iter(params.into_iter()), |row| {
-                Block::from_row(row, self.space_id.clone())
+                Block::from_row(row, self.space)
             })?
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -85,8 +85,8 @@ impl Database {
 
     fn fill_blocks_document_names(
         &self,
-        blocks: Vec<Block<()>>,
-    ) -> anyhow::Result<Vec<Block<String>>> {
+        blocks: Vec<Block<'a, ()>>,
+    ) -> anyhow::Result<Vec<Block<'a, String>>> {
         if blocks.is_empty() {
             return Ok(vec![]);
         }
