@@ -1,5 +1,7 @@
 mod block;
-use alfred::ItemBuilder;
+mod page;
+use alfred::{Item, ItemBuilder};
+use anyhow::Result;
 mod database;
 mod spaces;
 
@@ -10,7 +12,7 @@ use spaces::*;
 
 use clap::{Parser, Subcommand};
 
-use crate::block::Block;
+use crate::{block::Block, page::Page};
 
 #[derive(Debug, Parser)]
 #[command(about = "Integrates with Craft docs, for use in Alfred.")]
@@ -23,6 +25,8 @@ struct Args {
 enum Command {
     /// List recently used pages.
     Recent,
+    /// Navigate to a page or area.
+    Navigate,
     /// Go to daily notes.
     Daily {
         /// An optional date in the format YYYY-MM-DD, or a filter for the default
@@ -38,11 +42,12 @@ enum Command {
     Space,
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() -> Result<()> {
     let Args { command } = Args::parse();
 
     let result = match command {
         Command::Recent => recent(),
+        Command::Navigate => navigate(),
         Command::Daily { date } => daily(date),
         Command::Search { terms } => search(terms),
         Command::Space => spaces(),
@@ -55,11 +60,27 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn recent() -> anyhow::Result<Vec<alfred::Item<'static>>> {
+fn recent() -> Result<Vec<Item<'static>>> {
     todo!();
 }
 
-fn daily(date: Option<String>) -> anyhow::Result<Vec<alfred::Item<'static>>> {
+fn navigate() -> Result<Vec<Item<'static>>> {
+    let spaces = get_spaces()?;
+    let mut result = vec![];
+    for space in &spaces {
+        let database = Database::open(space)?;
+        result.extend(
+            database
+                .get_pages()?
+                .into_iter()
+                .map(Page::into_alfred_item),
+        );
+    }
+
+    Ok(result)
+}
+
+fn daily(date: Option<String>) -> Result<Vec<Item<'static>>> {
     let spaces = get_spaces()?;
 
     let date_regex = regex::Regex::new(r"^\d{4}-\d{2}-\d{2}$")?;
@@ -109,7 +130,7 @@ fn daily(date: Option<String>) -> anyhow::Result<Vec<alfred::Item<'static>>> {
     Ok(items)
 }
 
-fn search(terms: String) -> anyhow::Result<Vec<alfred::Item<'static>>> {
+fn search(terms: String) -> Result<Vec<Item<'static>>> {
     let spaces = match get_spaces() {
         Ok(spaces) => spaces,
         Err(e) => {
@@ -129,7 +150,7 @@ fn search(terms: String) -> anyhow::Result<Vec<alfred::Item<'static>>> {
     Ok(blocks.into_iter().map(Block::into_alfred_item).collect())
 }
 
-fn spaces() -> anyhow::Result<Vec<alfred::Item<'static>>> {
+fn spaces() -> Result<Vec<Item<'static>>> {
     let spaces = get_spaces()?;
     let tabs = ["calendar", "search", "documents"];
 

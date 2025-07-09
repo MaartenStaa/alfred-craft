@@ -1,9 +1,9 @@
 use anyhow::anyhow;
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::{Connection, params, params_from_iter};
+use rusqlite::{Connection, params_from_iter};
 
-use crate::{Space, block::Block};
+use crate::{Space, block::Block, page::Page};
 
 const SEARCH_QUERY_A: &str = "
 SELECT id, content, type, entityType, documentId
@@ -129,5 +129,15 @@ impl<'a> Database<'a> {
                 Ok(block.with_name(document_name.clone()))
             })
             .collect::<anyhow::Result<_>>()
+    }
+
+    pub fn get_pages(&self) -> anyhow::Result<Vec<Page<'a>>> {
+        let sql = "select id, content from BlockSearch where entityType = 'document'";
+
+        Ok(self
+            .connection
+            .prepare(sql)?
+            .query_map((), |row| Page::from_row(row, self.space))?
+            .collect::<Result<Vec<_>, _>>()?)
     }
 }
