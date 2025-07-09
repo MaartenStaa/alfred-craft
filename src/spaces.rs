@@ -1,10 +1,10 @@
 use alfred::ItemBuilder;
-use anyhow::{anyhow, bail};
+use anyhow::{Result, anyhow, bail};
+use plist::Value;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use regex::Regex;
 use serde::Deserialize;
@@ -84,7 +84,7 @@ fn get_craft_data_paths() -> Option<CraftPaths> {
     None
 }
 
-fn build_filter_pattern_for_existing_realms(data_root: &Path) -> anyhow::Result<Regex> {
+fn build_filter_pattern_for_existing_realms(data_root: &Path) -> Result<Regex> {
     let mut space_ids = vec![];
     for entry in data_root.read_dir()? {
         let entry = entry?;
@@ -136,7 +136,7 @@ fn realm_filename_to_space_id(file_name: Cow<'_, str>) -> Option<String> {
         .map(|s| s.to_owned())
 }
 
-pub(crate) fn get_spaces() -> anyhow::Result<Vec<Space>> {
+pub(crate) fn get_spaces() -> Result<Vec<Space>> {
     let Some(CraftPaths {
         data_root,
         preferences_file,
@@ -186,33 +186,22 @@ pub(crate) fn get_spaces() -> anyhow::Result<Vec<Space>> {
     Ok(spaces)
 }
 
-pub(crate) fn get_spaces_details(preferences_file: &Path) -> anyhow::Result<Vec<SpaceDetails>> {
-    let num_spaces = Command::new("plutil")
-        .args([
-            "-extract",
-            "WorkspaceInformationManager_InfoListKey",
-            "raw",
-            "-n",
-        ])
-        .arg(preferences_file)
-        .output()?;
-    let num_spaces: usize = String::from_utf8_lossy(&num_spaces.stdout).parse()?;
-
-    let mut details = Vec::with_capacity(num_spaces);
-    for i in 0..num_spaces {
-        let space_json = Command::new("plutil")
-            .args([
-                "-extract",
-                &format!("WorkspaceInformationManager_InfoListKey.{i}"),
-                "raw",
-                "-n",
-            ])
-            .arg(preferences_file)
-            .output()?;
-        let space_json = String::from_utf8_lossy(&space_json.stdout);
-
-        details.push(serde_json::from_str::<SpaceDetails>(&space_json)?);
-    }
-
-    Ok(details)
+pub(crate) fn get_spaces_details(preferences_file: &Path) -> Result<Vec<SpaceDetails>> {
+    Value::from_file(preferences_file)?
+        .as_dictionary()
+        .ok_or(anyhow!("failed to parse plist as dictionary"))?
+        .get("WorkspaceInformationManager_InfoListKey")
+        .ok_or(anyhow!(
+            "failed to find WorkspaceInformationManager_InfoListKey in plist"
+        ))?
+        .as_array()
+        .ok_or(anyhow!(
+            "failed to parse WorkspaceInformationManager_InfoListKey as array"
+        ))?
+        .iter()
+        .map(|value| {
+            serde_json::from_str::<SpaceDetails>(value.as_string().unwrap())
+                .map_err(|e| anyhow!("failed to parse space details: {e}"))
+        })
+        .collect::<Result<Vec<_>, _>>()
 }

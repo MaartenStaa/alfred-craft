@@ -7,6 +7,7 @@ edition = "2024"
 alfred = "4.0.2"
 anyhow = "1.0.98"
 clap = { version = "4.5.40", features = ["derive"] }
+plist = "1.7.4"
 regex = "1.11.1"
 rusqlite = "0.37.0"
 serde = { version = "1.0.219", features = ["derive"] }
