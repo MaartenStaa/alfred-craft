@@ -70,26 +70,16 @@ pub(crate) struct DatabaseConnection {
 
 impl DatabaseConnection {
     #[instrument]
-    pub(crate) fn search_blocks(&self, terms: &str) -> anyhow::Result<Vec<Block<String>>> {
-        // let terms = terms
-        //     .split_whitespace()
-        //     .map(|term| term.trim())
-        //     .collect::<Vec<_>>();
-        // let mut phrases = vec![terms.join(" "), format!("{}*", terms.join(" "))];
-        // if terms.len() > 1 {
-        //     phrases.push(terms.join("* ") + "*");
-        // }
-        //
-        // let placeholders: String = terms.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
-        // let sql = format!("{SEARCH_QUERY_A}{placeholders}{SEARCH_QUERY_B}");
-        let sql = SEARCH_QUERY;
+    pub(crate) fn search_blocks(&self, terms: Option<&str>) -> anyhow::Result<Vec<Block<String>>> {
+        let (sql, params) = match terms {
+            Some(terms) => (
+                SEARCH_QUERY,
+                vec![self.get_match_query(terms), LIMIT.to_string()],
+            ),
+            None => (SEARCH_QUERY_ON_EMPTY_PARAMS, vec![LIMIT.to_string()]),
+        };
 
-        eprintln!("SQL: {sql:#?}");
-
-        let params = vec![
-            (self.get_match_query(terms)),
-            (LIMIT.to_string()),
-        ];
+        debug!("SQL: {sql:#?}");
 
         let mut statement = self.connection.prepare(sql)?;
 

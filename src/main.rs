@@ -58,7 +58,7 @@ enum Command {
     /// Search inside blocks.
     Search {
         /// Text to search for.
-        terms: String,
+        terms: Option<String>,
     },
     /// Navigate to a specific space.
     Space,
@@ -369,11 +369,11 @@ fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> 
 }
 
 #[instrument]
-fn search(context: &Context, terms: String) -> Result<Vec<Item<'static>>> {
+fn search(context: &Context, terms: Option<String>) -> Result<Vec<Item<'static>>> {
     let mut blocks = vec![];
     for db in &context.databases {
         let connection = db.get_connection()?;
-        blocks.extend(connection.search_blocks(&terms)?);
+        blocks.extend(connection.search_blocks(terms.as_deref())?);
     }
 
     Ok(blocks.into_iter().map(Block::into_alfred_item).collect())
