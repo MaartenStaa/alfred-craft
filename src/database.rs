@@ -1,19 +1,17 @@
 use anyhow::anyhow;
+use log::debug;
+use r2d2::{Pool, PooledConnection};
+use r2d2_sqlite::SqliteConnectionManager;
 use regex::Regex;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use tracing::instrument;
 
-use rusqlite::{Connection, params_from_iter};
+use rusqlite::params_from_iter;
 
 use crate::{Space, block::Block, page::Page};
-
-const SEARCH_QUERY_A: &str = "
-SELECT id, content, type, entityType, documentId
-FROM BlockSearch({content exactMatchContent} : (";
-const SEARCH_QUERY_B: &str = "))
-ORDER BY rank + customRank
-LIMIT ?
-";
 
 const SEARCH_QUERY: &str = "
 SELECT id, content, type, entityType, documentId
@@ -39,23 +37,40 @@ LIMIT ?
 
 const LIMIT: &str = "40";
 
-#[derive(Debug)]
-pub(crate) struct Database<'a> {
-    pub(crate) space: &'a Space,
-    pub(crate) connection: Connection,
+#[derive(Debug, Clone)]
+pub(crate) struct Database {
+    pub(crate) space: Arc<Space>,
+    pub(crate) pool: Pool<SqliteConnectionManager>,
 }
 
-impl<'a> Database<'a> {
+impl Database {
     #[instrument]
-    pub(crate) fn open(space: &'a Space) -> anyhow::Result<Self> {
-        Ok(Self {
-            space,
-            connection: Connection::open(&space.path)?,
-        })
+    pub(crate) fn open(space: Arc<Space>) -> anyhow::Result<Self> {
+        let manager = SqliteConnectionManager::file(&space.path);
+        let pool = Pool::builder().max_size(5).build(manager)?;
+
+        Ok(Self { pool, space })
     }
 
+    pub(crate) fn get_connection(&self) -> anyhow::Result<DatabaseConnection> {
+        let connection = self.pool.get()?;
+
+        Ok(DatabaseConnection {
+            connection,
+            space: Arc::clone(&self.space),
+        })
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct DatabaseConnection {
+    pub(crate) connection: PooledConnection<SqliteConnectionManager>,
+    pub(crate) space: Arc<Space>,
+}
+
+impl DatabaseConnection {
     #[instrument]
-    pub(crate) fn search_blocks(&self, terms: &str) -> anyhow::Result<Vec<Block<'a, String>>> {
+    pub(crate) fn search_blocks(&self, terms: &str) -> anyhow::Result<Vec<Block<String>>> {
         // let terms = terms
         //     .split_whitespace()
         //     .map(|term| term.trim())
@@ -80,7 +95,7 @@ impl<'a> Database<'a> {
 
         let blocks = statement
             .query_map(params_from_iter(params.into_iter()), |row| {
-                Block::from_row(row, self.space)
+                Block::from_row(row, Arc::clone(&self.space))
             })?
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -90,8 +105,8 @@ impl<'a> Database<'a> {
     #[instrument]
     fn fill_blocks_document_names(
         &self,
-        blocks: Vec<Block<'a, ()>>,
-    ) -> anyhow::Result<Vec<Block<'a, String>>> {
+        blocks: Vec<Block<()>>,
+    ) -> anyhow::Result<Vec<Block<String>>> {
         if blocks.is_empty() {
             return Ok(vec![]);
         }
@@ -137,13 +152,13 @@ impl<'a> Database<'a> {
     }
 
     #[instrument]
-    pub fn get_pages(&self) -> anyhow::Result<Vec<Page<'a>>> {
+    pub fn get_pages(&self) -> anyhow::Result<Vec<Page>> {
         let sql = "select id, content from BlockSearch where entityType = 'document'";
 
         Ok(self
             .connection
             .prepare(sql)?
-            .query_map((), |row| Page::from_row(row, self.space))?
+            .query_map((), |row| Page::from_row(row, &self.space))?
             .collect::<Result<Vec<_>, _>>()?)
     }
 

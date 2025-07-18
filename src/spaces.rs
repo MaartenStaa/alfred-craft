@@ -12,8 +12,7 @@ use serde::Deserialize;
 
 const POSSIBLE_BUNDLE_IDS: [&str; 2] = ["com.lukilabs.lukiapp", "com.lukilabs.lukiapp-setapp"];
 
-#[derive(Debug)]
-#[allow(unused)]
+#[derive(Debug, Clone)]
 pub struct Space {
     pub path: PathBuf,
     pub space_id: String,
@@ -46,8 +45,7 @@ struct CraftPaths {
     preferences_file: PathBuf,
 }
 
-#[derive(Debug, Deserialize)]
-#[allow(unused)]
+#[derive(Debug, Deserialize, Clone)]
 pub(crate) struct SpaceDetails {
     #[serde(rename = "userId")]
     pub user_id: String,

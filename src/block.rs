@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use alfred::ItemBuilder;
 use rusqlite::{Error, Row};
 use tracing::instrument;
@@ -5,9 +7,9 @@ use tracing::instrument;
 use crate::spaces::Space;
 
 #[derive(Debug)]
-pub struct Block<'a, T> {
+pub struct Block<T> {
     pub id: String,
-    pub space: &'a Space,
+    pub space: Arc<Space>,
     pub content: String,
     pub type_: String,
     pub entity_type: String,
@@ -15,9 +17,9 @@ pub struct Block<'a, T> {
     pub document_name: T,
 }
 
-impl<'a> Block<'a, ()> {
+impl Block<()> {
     #[instrument]
-    pub(crate) fn from_row(row: &'_ Row, space: &'a Space) -> Result<Self, Error> {
+    pub(crate) fn from_row(row: &'_ Row, space: Arc<Space>) -> Result<Self, Error> {
         Ok(Self {
             id: row.get::<_, String>("id")?,
             content: row.get::<_, String>("content")?,
@@ -31,7 +33,7 @@ impl<'a> Block<'a, ()> {
     }
 
     #[instrument]
-    pub(crate) fn with_name(self, document_name: String) -> Block<'a, String> {
+    pub(crate) fn with_name(self, document_name: String) -> Block<String> {
         Block {
             id: self.id,
             space: self.space,
@@ -44,7 +46,7 @@ impl<'a> Block<'a, ()> {
     }
 }
 
-impl Block<'_, String> {
+impl Block<String> {
     #[instrument]
     pub(crate) fn into_alfred_item(self) -> alfred::Item<'static> {
         ItemBuilder::new(self.content)

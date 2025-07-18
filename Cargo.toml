@@ -8,11 +8,17 @@ alfred = "4.0.2"
 anyhow = "1.0.98"
 chrono = "0.4.41"
 clap = { version = "4.5.40", features = ["derive"] }
+env_logger = "0.11.8"
+log = "0.4.27"
 plist = "1.7.4"
+r2d2 = "0.8.10"
+r2d2_sqlite = "0.31.0"
 regex = "1.11.1"
 rusqlite = "0.37.0"
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
+shell-words = "1.1.0"
+tokio = { version = "1.46.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1.41"
 tracing-chrome = "0.7.2"
-tracing-subscriber = "0.3.19"
+tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }

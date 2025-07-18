@@ -62,7 +62,7 @@ impl TaskInput {
     }
 
     #[instrument]
-    pub fn as_alfred_item(&self, space: Space) -> Item<'static> {
+    pub fn as_alfred_item(&self, space: &Space) -> Item<'static> {
         let mut arg = format!("craftdocs://createTask?title={}", self.title);
         if let Some(schedule) = self.schedule {
             arg.push_str(&format!("&schedule={}", schedule));
