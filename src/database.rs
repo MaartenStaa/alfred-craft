@@ -1,6 +1,7 @@
 use anyhow::anyhow;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
+use tracing::instrument;
 
 use rusqlite::{Connection, params_from_iter};
 
@@ -38,12 +39,14 @@ LIMIT ?
 
 const LIMIT: &str = "40";
 
+#[derive(Debug)]
 pub(crate) struct Database<'a> {
     pub(crate) space: &'a Space,
     pub(crate) connection: Connection,
 }
 
 impl<'a> Database<'a> {
+    #[instrument]
     pub(crate) fn open(space: &'a Space) -> anyhow::Result<Self> {
         Ok(Self {
             space,
@@ -51,6 +54,7 @@ impl<'a> Database<'a> {
         })
     }
 
+    #[instrument]
     pub(crate) fn search_blocks(&self, terms: &str) -> anyhow::Result<Vec<Block<'a, String>>> {
         // let terms = terms
         //     .split_whitespace()
@@ -83,6 +87,7 @@ impl<'a> Database<'a> {
         self.fill_blocks_document_names(blocks)
     }
 
+    #[instrument]
     fn fill_blocks_document_names(
         &self,
         blocks: Vec<Block<'a, ()>>,
@@ -131,6 +136,7 @@ impl<'a> Database<'a> {
             .collect::<anyhow::Result<_>>()
     }
 
+    #[instrument]
     pub fn get_pages(&self) -> anyhow::Result<Vec<Page<'a>>> {
         let sql = "select id, content from BlockSearch where entityType = 'document'";
 
@@ -141,6 +147,7 @@ impl<'a> Database<'a> {
             .collect::<Result<Vec<_>, _>>()?)
     }
 
+    #[instrument]
     fn get_match_query(&self, query: &str) -> String {
         let split_terms: Vec<_> = Regex::new(r#""([^"]+)"|(\w+)"#)
             .unwrap()

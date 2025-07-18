@@ -2,6 +2,7 @@ mod block;
 mod page;
 use alfred::{Item, ItemBuilder};
 use anyhow::Result;
+use tracing::instrument;
 mod database;
 mod spaces;
 
@@ -11,6 +12,8 @@ use database::Database;
 use spaces::*;
 
 use clap::{Parser, Subcommand};
+use tracing_chrome::ChromeLayerBuilder;
+use tracing_subscriber::prelude::*;
 
 use crate::{block::Block, page::Page};
 
@@ -43,6 +46,13 @@ enum Command {
 }
 
 fn main() -> Result<()> {
+    #[cfg(debug_assertions)]
+    let _guard = {
+        let (chrome_layer, _guard) = ChromeLayerBuilder::new().build();
+        tracing_subscriber::registry().with(chrome_layer).init();
+        _guard
+    };
+
     let Args { command } = Args::parse();
 
     let result = match command {
@@ -60,10 +70,12 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+#[instrument]
 fn recent() -> Result<Vec<Item<'static>>> {
     todo!();
 }
 
+#[instrument]
 fn navigate() -> Result<Vec<Item<'static>>> {
     let spaces = get_spaces()?;
     let mut result = vec![];
@@ -80,6 +92,7 @@ fn navigate() -> Result<Vec<Item<'static>>> {
     Ok(result)
 }
 
+#[instrument]
 fn daily(date: Option<String>) -> Result<Vec<Item<'static>>> {
     let spaces = get_spaces()?;
 
@@ -130,6 +143,7 @@ fn daily(date: Option<String>) -> Result<Vec<Item<'static>>> {
     Ok(items)
 }
 
+#[instrument]
 fn search(terms: String) -> Result<Vec<Item<'static>>> {
     let spaces = match get_spaces() {
         Ok(spaces) => spaces,
@@ -150,6 +164,7 @@ fn search(terms: String) -> Result<Vec<Item<'static>>> {
     Ok(blocks.into_iter().map(Block::into_alfred_item).collect())
 }
 
+#[instrument]
 fn spaces() -> Result<Vec<Item<'static>>> {
     let spaces = get_spaces()?;
     let tabs = ["calendar", "search", "documents"];

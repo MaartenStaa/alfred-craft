@@ -1,5 +1,6 @@
 use alfred::{Item, ItemBuilder};
 use rusqlite::{Error, Row};
+use tracing::instrument;
 
 use crate::spaces::Space;
 
@@ -11,6 +12,7 @@ pub struct Page<'a> {
 }
 
 impl<'a> Page<'a> {
+    #[instrument]
     pub(crate) fn from_row(row: &'_ Row, space: &'a Space) -> Result<Self, Error> {
         Ok(Self {
             block_id: row.get::<_, String>("id")?,
@@ -19,6 +21,7 @@ impl<'a> Page<'a> {
         })
     }
 
+    #[instrument]
     pub fn into_alfred_item(self) -> Item<'static> {
         ItemBuilder::new(self.name)
             .arg(format!(

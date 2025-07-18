@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
+use tracing::instrument;
 
 use regex::Regex;
 use serde::Deserialize;
@@ -21,6 +22,7 @@ pub struct Space {
 }
 
 impl Space {
+    #[instrument]
     pub fn as_alfred_item(&self, tab: Option<&str>) -> alfred::Item<'static> {
         match tab {
             Some(tab) => ItemBuilder::new(format!("Open {tab} in {}", self.details.name))
@@ -58,6 +60,7 @@ pub(crate) struct SpaceDetails {
     pub name: String,
 }
 
+#[instrument]
 fn get_craft_data_paths() -> Option<CraftPaths> {
     let home_dir = env::home_dir()?;
 
@@ -84,6 +87,7 @@ fn get_craft_data_paths() -> Option<CraftPaths> {
     None
 }
 
+#[instrument]
 fn build_filter_pattern_for_existing_realms(data_root: &Path) -> Result<Regex> {
     let mut space_ids = vec![];
     for entry in data_root.read_dir()? {
@@ -110,6 +114,7 @@ fn build_filter_pattern_for_existing_realms(data_root: &Path) -> Result<Regex> {
     Ok(Regex::new(&format!(r"(?:{space_ids})[^\.]*\.sqlite$"))?)
 }
 
+#[instrument]
 fn realm_filename_to_space_id(file_name: Cow<'_, str>) -> Option<String> {
     // Main Realm file is named in this way:
     // LukiMain_e95db95e-286c-e7c9-276e-c61b378d1e1c_2E3178A2-26CD-4991-BBCB-67F097040B59.realm
@@ -136,6 +141,7 @@ fn realm_filename_to_space_id(file_name: Cow<'_, str>) -> Option<String> {
         .map(|s| s.to_owned())
 }
 
+#[instrument]
 pub(crate) fn get_spaces() -> Result<Vec<Space>> {
     let Some(CraftPaths {
         data_root,
@@ -186,6 +192,7 @@ pub(crate) fn get_spaces() -> Result<Vec<Space>> {
     Ok(spaces)
 }
 
+#[instrument]
 pub(crate) fn get_spaces_details(preferences_file: &Path) -> Result<Vec<SpaceDetails>> {
     Value::from_file(preferences_file)?
         .as_dictionary()
