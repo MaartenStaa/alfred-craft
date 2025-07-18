@@ -1,4 +1,5 @@
 use anyhow::anyhow;
+use regex::Regex;
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, params_from_iter};
@@ -15,8 +16,7 @@ LIMIT ?
 
 const SEARCH_QUERY: &str = "
 SELECT id, content, type, entityType, documentId
-FROM BlockSearch
-WHERE content MATCH (?)
+FROM BlockSearch(?)
 ORDER BY rank + customRank
 LIMIT ?
 ";
@@ -67,10 +67,10 @@ impl<'a> Database<'a> {
 
         eprintln!("SQL: {sql:#?}");
 
-        let mut params = vec![];
-        // params.append(&mut phrases);
-        params.push(format!("{terms}*"));
-        params.push(LIMIT.to_string());
+        let params = vec![
+            (self.get_match_query(terms)),
+            (LIMIT.to_string()),
+        ];
 
         let mut statement = self.connection.prepare(sql)?;
 
@@ -139,5 +139,36 @@ impl<'a> Database<'a> {
             .prepare(sql)?
             .query_map((), |row| Page::from_row(row, self.space))?
             .collect::<Result<Vec<_>, _>>()?)
+    }
+
+    fn get_match_query(&self, query: &str) -> String {
+        let split_terms: Vec<_> = Regex::new(r#""([^"]+)"|(\w+)"#)
+            .unwrap()
+            .captures_iter(query)
+            .map(|cap| {
+                cap.get(1)
+                    .or_else(|| cap.get(2))
+                    .unwrap()
+                    .as_str()
+                    .to_string()
+            })
+            .collect();
+        let quoted_terms: Vec<_> = split_terms
+            .into_iter()
+            .map(|term| format!("\"{}\"", term))
+            .collect();
+
+        let mut match_phrases = vec![
+            quoted_terms.join(" "),
+            format!("{}*", quoted_terms.join(" ")),
+        ];
+        if quoted_terms.len() > 1 {
+            match_phrases.push(quoted_terms.join("* ") + "*");
+        }
+
+        format!(
+            "{{content exactMatchContent}} : ({})",
+            match_phrases.join(" OR ")
+        )
     }
 }
