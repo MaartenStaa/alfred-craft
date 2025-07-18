@@ -5,6 +5,7 @@ use anyhow::Result;
 use tracing::instrument;
 mod database;
 mod spaces;
+mod task;
 
 use std::io::stdout;
 
@@ -15,7 +16,7 @@ use clap::{Parser, Subcommand};
 use tracing_chrome::ChromeLayerBuilder;
 use tracing_subscriber::prelude::*;
 
-use crate::{block::Block, page::Page};
+use crate::{block::Block, page::Page, task::TaskInput};
 
 #[derive(Debug, Parser)]
 #[command(about = "Integrates with Craft docs, for use in Alfred.")]
@@ -43,6 +44,8 @@ enum Command {
     },
     /// Navigate to a specific space.
     Space,
+    /// Create a new task.
+    Task { query: String },
 }
 
 fn main() -> Result<()> {
@@ -61,6 +64,7 @@ fn main() -> Result<()> {
         Command::Daily { date } => daily(date),
         Command::Search { terms } => search(terms),
         Command::Space => spaces(),
+        Command::Task { query: input } => task(input),
     }?;
 
     dbg!(&result);
@@ -175,5 +179,15 @@ fn spaces() -> Result<Vec<Item<'static>>> {
             std::iter::once(space.as_alfred_item(None))
                 .chain(tabs.iter().map(move |tab| space.as_alfred_item(Some(tab))))
         })
+        .collect())
+}
+
+#[instrument]
+fn task(input: String) -> Result<Vec<Item<'static>>> {
+    let task_input = TaskInput::from_input(input);
+
+    Ok(get_spaces()?
+        .into_iter()
+        .map(|space| task_input.as_alfred_item(space))
         .collect())
 }
