@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use alfred::{Item, ItemBuilder};
 use anyhow::Result;
+use chrono::Local;
+use clap::{Parser, Subcommand};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch::{self, Receiver, Sender};
@@ -71,18 +73,8 @@ struct Context {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let _guard = setup_tracing();
     // Initialize logging
-    // env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    // env_logger::init();
-
-    // Start profiling in debug builds
-    // #[cfg(debug_assertions)]
-    // let _guard = {
-    //     let (chrome_layer, _guard) = ChromeLayerBuilder::new().build();
-    //     tracing_subscriber::registry().with(chrome_layer).init();
-    //     _guard
-    // };
+    let _guard = setup_tracing();
 
     // Gather information about what spaces are available.
     let context = gather_context()?;
@@ -316,38 +308,38 @@ fn navigate(context: &Context) -> Result<Vec<Item<'static>>> {
 
 #[instrument]
 fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> {
-    let date_regex = regex::Regex::new(r"^\d{4}-\d{2}-\d{2}$")?;
     let mut queries = vec![];
     let default_queries = ["today", "yesterday", "tomorrow"];
-    match date.as_deref() {
-        Some(date) if date_regex.is_match(date) => {
-            queries.push(date);
-        }
-        Some(filter) => {
-            for q in &default_queries {
-                if q.contains(filter) {
-                    queries.push(q);
-                }
-            }
+    if let Some(filter) = date.as_deref() {
+        let now = Local::now().date_naive();
+        let (_, dates) = extract_dates(filter, Some(now));
 
-            if queries.is_empty() {
-                // If no default matches, just add all defaults
-                queries.extend(&default_queries);
-            }
+        for date in dates {
+            let date = date.to_naive_date();
+
+            queries.push((
+                alfred_craft::text::date_to_text(date, now),
+                date.format("%Y-%m-%d").to_string(),
+            ));
         }
-        _ => {
-            // Default to today, yesterday, and tomorrow
-            queries.extend(&default_queries);
-        }
+    }
+
+    if queries.is_empty() {
+        // If no default matches, just add all defaults
+        queries.extend(
+            default_queries
+                .into_iter()
+                .map(|s| (s.to_string(), s.to_string())),
+        );
     }
 
     let mut items = vec![];
     for space in &context.spaces {
-        for date in &queries {
+        for (date_text, date) in &queries {
             items.push(
-                ItemBuilder::new(format!("Daily note for {date}"))
+                ItemBuilder::new(format!("Daily note for {date_text}"))
                     .subtitle(format!(
-                        "Open daily note for {date} in {}",
+                        "Open daily note for {date_text} in {}",
                         space.details.name
                     ))
                     .arg(format!(
@@ -390,7 +382,8 @@ fn spaces(context: &Context) -> Result<Vec<Item<'static>>> {
 
 #[instrument]
 fn task(context: &Context, input: String) -> Result<Vec<Item<'static>>> {
-    let task_input = TaskInput::from_input(input);
+    let (text, dates) = extract_dates(&input, None);
+    let task_input = TaskInput::from_parsed_input(text, dates);
 
     Ok(context
         .spaces

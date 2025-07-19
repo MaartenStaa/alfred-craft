@@ -15,6 +15,28 @@ pub struct TaskInput {
 
 impl TaskInput {
     #[instrument]
+    pub fn from_parsed_input(title: String, dates: Vec<dates::ParsedDate>) -> Self {
+        let mut schedule = None;
+        let mut deadline = None;
+        for date in dates {
+            match date {
+                dates::ParsedDate::Regular(date_value) => {
+                    schedule = Some(date_value);
+                }
+                dates::ParsedDate::Deadline(date_value) => {
+                    deadline = Some(date_value);
+                }
+            }
+        }
+
+        TaskInput {
+            title,
+            schedule,
+            deadline,
+        }
+    }
+
+    #[instrument]
     pub fn from_input(input: String) -> Self {
         // We'll tokenize the input, and extract the schedule and deadline
         // if given. The schedule is given as `@<date-like>`, and the
