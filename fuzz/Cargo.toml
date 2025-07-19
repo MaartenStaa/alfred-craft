@@ -1,0 +1,23 @@
+[package]
+name = "alfred-craft-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+chrono = "0.4.41"
+libfuzzer-sys = "0.4"
+rusqlite = { version = "0.37.0", features = ["bundled"] }
+
+[dependencies.alfred-craft]
+path = ".."
+
+[[bin]]
+name = "fuzz_dates"
+path = "fuzz_targets/dates.rs"
+test = false
+doc = false
+bench = false
