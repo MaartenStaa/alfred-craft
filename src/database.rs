@@ -9,9 +9,9 @@ use std::{
 };
 use tracing::instrument;
 
-use rusqlite::params_from_iter;
+use rusqlite::{params, params_from_iter};
 
-use crate::{Space, block::Block, page::Page};
+use crate::{block::Block, page::Page, spaces::Space};
 
 const SEARCH_QUERY: &str = "
 SELECT id, content, type, entityType, documentId
@@ -38,21 +38,21 @@ LIMIT ?
 const LIMIT: &str = "40";
 
 #[derive(Debug, Clone)]
-pub(crate) struct Database {
+pub struct Database {
     pub(crate) space: Arc<Space>,
     pub(crate) pool: Pool<SqliteConnectionManager>,
 }
 
 impl Database {
     #[instrument]
-    pub(crate) fn open(space: Arc<Space>) -> anyhow::Result<Self> {
+    pub fn open(space: Arc<Space>) -> anyhow::Result<Self> {
         let manager = SqliteConnectionManager::file(&space.path);
         let pool = Pool::builder().max_size(5).build(manager)?;
 
         Ok(Self { pool, space })
     }
 
-    pub(crate) fn get_connection(&self) -> anyhow::Result<DatabaseConnection> {
+    pub fn get_connection(&self) -> anyhow::Result<DatabaseConnection> {
         let connection = self.pool.get()?;
 
         Ok(DatabaseConnection {
@@ -63,14 +63,14 @@ impl Database {
 }
 
 #[derive(Debug)]
-pub(crate) struct DatabaseConnection {
+pub struct DatabaseConnection {
     pub(crate) connection: PooledConnection<SqliteConnectionManager>,
     pub(crate) space: Arc<Space>,
 }
 
 impl DatabaseConnection {
     #[instrument]
-    pub(crate) fn search_blocks(&self, terms: Option<&str>) -> anyhow::Result<Vec<Block<String>>> {
+    pub fn search_blocks(&self, terms: Option<&str>) -> anyhow::Result<Vec<Block<String>>> {
         let (sql, params) = match terms {
             Some(terms) => (
                 SEARCH_QUERY,
@@ -142,13 +142,11 @@ impl DatabaseConnection {
     }
 
     #[instrument]
-    pub fn get_pages(&self) -> anyhow::Result<Vec<Page>> {
-        let sql = "select id, content from BlockSearch where entityType = 'document'";
-
+    pub fn get_pages<'a>(&'a self) -> anyhow::Result<Vec<Page<'a>>> {
         Ok(self
             .connection
-            .prepare(sql)?
-            .query_map((), |row| Page::from_row(row, &self.space))?
+            .prepare(SEARCH_QUERY_DOCUMENTS_ON_EMPTY_PARAMS)?
+            .query_map(params![LIMIT], |row| Page::from_row(row, &self.space))?
             .collect::<Result<Vec<_>, _>>()?)
     }
 

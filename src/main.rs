@@ -1,6 +1,9 @@
-mod block;
-mod dates;
-mod page;
+use std::any::Any;
+use std::io::stdout;
+use std::path::{Path, PathBuf};
+use std::process;
+use std::sync::Arc;
+
 use alfred::{Item, ItemBuilder};
 use anyhow::Result;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -9,24 +12,16 @@ use tokio::sync::watch::{self, Receiver, Sender};
 use tokio::time::{Duration, Instant};
 use tokio::{fs, io};
 use tracing::instrument;
-mod database;
-mod spaces;
-mod task;
-
-use std::any::Any;
-use std::io::stdout;
-use std::path::{Path, PathBuf};
-use std::process;
-use std::sync::Arc;
-
-use database::Database;
-use spaces::*;
-
-use clap::{Parser, Subcommand};
+#[cfg(debug_assertions)]
 use tracing_chrome::ChromeLayerBuilder;
 use tracing_subscriber::{EnvFilter, Registry, fmt, prelude::*};
 
-use crate::{block::Block, page::Page, task::TaskInput};
+use alfred_craft::block::Block;
+use alfred_craft::database::Database;
+use alfred_craft::dates::extract_dates;
+use alfred_craft::page::Page;
+use alfred_craft::spaces::*;
+use alfred_craft::task::TaskInput;
 
 #[derive(Debug, Parser)]
 #[command(about = "Integrates with Craft docs, for use in Alfred.")]

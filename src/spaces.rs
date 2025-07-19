@@ -46,7 +46,7 @@ struct CraftPaths {
 }
 
 #[derive(Debug, Deserialize, Clone)]
-pub(crate) struct SpaceDetails {
+pub struct SpaceDetails {
     #[serde(rename = "userId")]
     pub user_id: String,
     #[serde(rename = "workspaceId")]
@@ -140,7 +140,7 @@ fn realm_filename_to_space_id(file_name: Cow<'_, str>) -> Option<String> {
 }
 
 #[instrument]
-pub(crate) fn get_spaces() -> Result<Vec<Space>> {
+pub fn get_spaces() -> Result<Vec<Space>> {
     let Some(CraftPaths {
         data_root,
         preferences_file,

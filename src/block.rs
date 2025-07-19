@@ -48,7 +48,7 @@ impl Block<()> {
 
 impl Block<String> {
     #[instrument]
-    pub(crate) fn into_alfred_item(self) -> alfred::Item<'static> {
+    pub fn into_alfred_item(self) -> alfred::Item<'static> {
         ItemBuilder::new(self.content)
             .subtitle(format!(
                 "{} ⏺ {} ⏺ {}",
