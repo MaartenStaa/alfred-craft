@@ -1,12 +1,9 @@
-use anyhow::anyhow;
 use log::debug;
 use r2d2::{Pool, PooledConnection};
 use r2d2_sqlite::SqliteConnectionManager;
 use regex::Regex;
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::collections::HashMap;
+use std::sync::Arc;
 use tracing::instrument;
 
 use rusqlite::{params, params_from_iter};
@@ -95,15 +92,13 @@ pub struct DatabaseConnection<'a> {
 impl DatabaseConnection<'_> {
     #[instrument]
     pub fn search_blocks(&self, terms: Option<&str>) -> anyhow::Result<Vec<Block<String>>> {
-        let (sql, params) = match terms {
-            Some(terms) => (
-                SEARCH_QUERY,
-                vec![self.get_match_query(terms), LIMIT.to_string()],
-            ),
-            None => (SEARCH_QUERY_ON_EMPTY_PARAMS, vec![LIMIT.to_string()]),
+        let match_query = terms.and_then(|terms| self.get_match_query(terms));
+        let (sql, params) = match match_query {
+            Some(match_query) => (SEARCH_QUERY, vec![match_query, LIMIT.to_string()]),
+            _ => (SEARCH_QUERY_ON_EMPTY_PARAMS, vec![LIMIT.to_string()]),
         };
 
-        debug!("SQL: {sql:#?}");
+        debug!("SQL: {sql:#?}, params: {params:#?}");
 
         let mut statement = self.connection.prepare(sql)?;
 
@@ -145,18 +140,17 @@ impl DatabaseConnection<'_> {
     }
 
     #[instrument]
-    fn get_match_query(&self, query: &str) -> String {
-        let split_terms: Vec<_> = Regex::new(r#""([^"]+)"|(\w+)"#)
+    fn get_match_query(&self, query: &str) -> Option<String> {
+        let split_terms: Vec<_> = Regex::new(r#"\W+"#)
             .unwrap()
-            .captures_iter(query)
-            .map(|cap| {
-                cap.get(1)
-                    .or_else(|| cap.get(2))
-                    .unwrap()
-                    .as_str()
-                    .to_string()
-            })
+            .split(query)
+            .filter(|term| !term.is_empty())
             .collect();
+
+        if split_terms.is_empty() {
+            return None;
+        }
+
         let quoted_terms: Vec<_> = split_terms
             .into_iter()
             .map(|term| format!("\"{}\"", term))
@@ -170,9 +164,9 @@ impl DatabaseConnection<'_> {
             match_phrases.push(quoted_terms.join("* ") + "*");
         }
 
-        format!(
+        Some(format!(
             "{{content exactMatchContent}} : ({})",
             match_phrases.join(" OR ")
-        )
+        ))
     }
 }
