@@ -41,6 +41,7 @@ const LIMIT: &str = "40";
 pub struct Database {
     pub(crate) space: Arc<Space>,
     pub(crate) pool: Pool<SqliteConnectionManager>,
+    pub(crate) document_names: HashMap<String, String>,
 }
 
 impl Database {
@@ -48,27 +49,50 @@ impl Database {
     pub fn open(space: Arc<Space>) -> anyhow::Result<Self> {
         let manager = SqliteConnectionManager::file(&space.path);
         let pool = Pool::builder().max_size(5).build(manager)?;
+        let document_names = Self::load_documents(&pool)?;
 
-        Ok(Self { pool, space })
+        Ok(Self {
+            pool,
+            space,
+            document_names,
+        })
     }
 
-    pub fn get_connection(&self) -> anyhow::Result<DatabaseConnection> {
+    fn load_documents(
+        pool: &Pool<SqliteConnectionManager>,
+    ) -> anyhow::Result<HashMap<String, String>> {
+        let connection = pool.get()?;
+        let mut statement = connection
+            .prepare("SELECT documentId, content FROM BlockSearch WHERE entityType = 'document'")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>("documentId")?,
+                row.get::<_, String>("content")?,
+            ))
+        })?;
+
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn get_connection<'a>(&'a self) -> anyhow::Result<DatabaseConnection<'a>> {
         let connection = self.pool.get()?;
 
         Ok(DatabaseConnection {
             connection,
             space: Arc::clone(&self.space),
+            document_names: &self.document_names,
         })
     }
 }
 
 #[derive(Debug)]
-pub struct DatabaseConnection {
+pub struct DatabaseConnection<'a> {
     pub(crate) connection: PooledConnection<SqliteConnectionManager>,
     pub(crate) space: Arc<Space>,
+    pub(crate) document_names: &'a HashMap<String, String>,
 }
 
-impl DatabaseConnection {
+impl DatabaseConnection<'_> {
     #[instrument]
     pub fn search_blocks(&self, terms: Option<&str>) -> anyhow::Result<Vec<Block<String>>> {
         let (sql, params) = match terms {
@@ -101,44 +125,14 @@ impl DatabaseConnection {
             return Ok(vec![]);
         }
 
-        let unique_document_ids: Vec<_> = blocks
-            .iter()
-            .map(|block| block.document_id.clone())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-
-        let placeholders: String = unique_document_ids
-            .iter()
-            .map(|_| "?")
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let sql = format!(
-            "select documentId, content from BlockSearch where entityType = 'document' and documentId in ({placeholders})"
-        );
-
-        let mut stmt = self.connection.prepare(&sql)?;
-        let mut rows = stmt.query(params_from_iter(unique_document_ids.iter()))?;
-        let mut document_names = HashMap::new();
-
-        while let Some(row) = rows.next()? {
-            document_names.insert(
-                row.get::<_, String>("documentId")?,
-                row.get::<_, String>("content")?,
-            );
-        }
-
         blocks
             .into_iter()
-            .map(|block| -> anyhow::Result<Block<String>> {
-                let document_name = document_names
-                    .get(&block.document_id)
-                    .ok_or(anyhow!("invalid document id"))?;
+            .filter_map(|block| {
+                let document_name = self.document_names.get(&block.document_id)?;
 
-                Ok(block.with_name(document_name.clone()))
+                Some(Ok(block.with_name(document_name.clone())))
             })
-            .collect::<anyhow::Result<_>>()
+            .collect()
     }
 
     #[instrument]
