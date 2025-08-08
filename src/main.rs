@@ -45,7 +45,10 @@ enum Command {
     /// List recently used pages.
     Recent,
     /// Navigate to a page or area.
-    Navigate,
+    Navigate {
+        /// The page or area to navigate to.
+        target: Option<String>,
+    },
     /// Go to daily notes.
     Daily {
         /// An optional date in the format YYYY-MM-DD, or a filter for the default
@@ -273,7 +276,7 @@ fn handle_command(context: &Context, command: Command) -> anyhow::Result<Vec<Ite
 
     let result = match command {
         Command::Recent => recent(),
-        Command::Navigate => navigate(context),
+        Command::Navigate { target } => navigate(context, target),
         Command::Daily { date } => daily(context, date),
         Command::Search { terms } => search(context, terms),
         Command::Space => spaces(context),
@@ -290,14 +293,14 @@ fn recent() -> Result<Vec<Item<'static>>> {
     todo!();
 }
 
-#[instrument]
-fn navigate(context: &Context) -> Result<Vec<Item<'static>>> {
+#[instrument(skip(context))]
+fn navigate(context: &Context, target: Option<String>) -> Result<Vec<Item<'static>>> {
     let mut result = vec![];
     for db in &context.databases {
         let connection = db.get_connection()?;
         result.extend(
             connection
-                .get_pages()?
+                .search_pages(target.as_deref())?
                 .into_iter()
                 .map(Page::into_alfred_item),
         );

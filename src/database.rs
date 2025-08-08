@@ -1,4 +1,3 @@
-use log::debug;
 use r2d2::{Pool, PooledConnection};
 use r2d2_sqlite::SqliteConnectionManager;
 use regex::Regex;
@@ -22,6 +21,14 @@ SELECT id, content, type, entityType, documentId
 FROM BlockSearch
 ORDER BY customRank
 LIMIT :limit
+";
+
+const SEARCH_QUERY_DOCUMENTS: &str = "
+SELECT id, content, type, entityType, documentId
+FROM BlockSearch(?)
+WHERE entityType = 'document'
+ORDER BY rank + customRank
+LIMIT ?
 ";
 
 const SEARCH_QUERY_DOCUMENTS_ON_EMPTY_PARAMS: &str = "
@@ -98,7 +105,7 @@ impl DatabaseConnection<'_> {
             _ => (SEARCH_QUERY_ON_EMPTY_PARAMS, vec![LIMIT.to_string()]),
         };
 
-        debug!("SQL: {sql:#?}, params: {params:#?}");
+        tracing::debug!("SQL: {sql:#?}, params: {params:#?}");
 
         let mut statement = self.connection.prepare(sql)?;
 
@@ -130,12 +137,25 @@ impl DatabaseConnection<'_> {
             .collect()
     }
 
-    #[instrument]
-    pub fn get_pages<'a>(&'a self) -> anyhow::Result<Vec<Page<'a>>> {
+    #[instrument(skip(self), fields(self.space = ?self.space))]
+    pub fn search_pages<'a>(&'a self, terms: Option<&str>) -> anyhow::Result<Vec<Page<'a>>> {
+        let match_query = terms.and_then(|terms| self.get_match_query(terms));
+        let (sql, params) = match match_query {
+            Some(match_query) => (SEARCH_QUERY_DOCUMENTS, vec![match_query, LIMIT.to_string()]),
+            _ => (
+                SEARCH_QUERY_DOCUMENTS_ON_EMPTY_PARAMS,
+                vec![LIMIT.to_string()],
+            ),
+        };
+
+        tracing::debug!("SQL: {sql:#?}, params: {params:#?}");
+
         Ok(self
             .connection
-            .prepare(SEARCH_QUERY_DOCUMENTS_ON_EMPTY_PARAMS)?
-            .query_map(params![LIMIT], |row| Page::from_row(row, &self.space))?
+            .prepare(sql)?
+            .query_map(params_from_iter(params.into_iter()), |row| {
+                Page::from_row(row, &self.space)
+            })?
             .collect::<Result<Vec<_>, _>>()?)
     }
 
