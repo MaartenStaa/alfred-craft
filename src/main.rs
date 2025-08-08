@@ -313,9 +313,9 @@ fn navigate(context: &Context, target: Option<String>) -> Result<Vec<Item<'stati
 fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> {
     let mut queries = vec![];
     let default_queries = ["today", "yesterday", "tomorrow"];
-    if let Some(filter) = date.as_deref() {
+    let rest_filter = if let Some(filter) = date.as_deref() {
         let now = Local::now().date_naive();
-        let (_, dates) = extract_dates(filter, Some(now));
+        let (rest, dates) = extract_dates(filter, Some(now));
 
         for date in dates {
             let date = date.to_naive_date();
@@ -325,9 +325,30 @@ fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> 
                 date.format("%Y-%m-%d").to_string(),
             ));
         }
-    }
+
+        Some(rest)
+    } else {
+        None
+    };
 
     if queries.is_empty() {
+        // We didn't parse any dates, does the rest of the filter, if any, match
+        // any default queries?
+        let default_queries = if let Some(rest_filter) = rest_filter {
+            let matching_default_queries: Vec<_> = default_queries
+                .iter()
+                .filter(|q| q.contains(&rest_filter))
+                .copied()
+                .collect();
+            if matching_default_queries.is_empty() {
+                default_queries.to_vec()
+            } else {
+                matching_default_queries
+            }
+        } else {
+            default_queries.to_vec()
+        };
+
         // If no default matches, just add all defaults
         queries.extend(
             default_queries
