@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tracing::instrument;
 
-use rusqlite::{params, params_from_iter};
+use rusqlite::params_from_iter;
 
 use crate::{block::Block, page::Page, spaces::Space};
 
@@ -51,7 +51,7 @@ pub struct Database {
 impl Database {
     #[instrument]
     pub fn open(space: Arc<Space>) -> anyhow::Result<Self> {
-        let manager = SqliteConnectionManager::file(&space.path);
+        let manager = SqliteConnectionManager::file(&space.database_path);
         let pool = Pool::builder().max_size(5).build(manager)?;
         let document_names = Self::load_documents(&pool)?;
 
@@ -97,7 +97,7 @@ pub struct DatabaseConnection<'a> {
 }
 
 impl DatabaseConnection<'_> {
-    #[instrument]
+    #[instrument(skip(self), fields(self.space = ?self.space))]
     pub fn search_blocks(&self, terms: Option<&str>) -> anyhow::Result<Vec<Block<String>>> {
         let match_query = terms.and_then(|terms| self.get_match_query(terms));
         let (sql, params) = match match_query {
@@ -118,7 +118,7 @@ impl DatabaseConnection<'_> {
         self.fill_blocks_document_names(blocks)
     }
 
-    #[instrument]
+    #[instrument(skip(self), fields(self.space = ?self.space))]
     fn fill_blocks_document_names(
         &self,
         blocks: Vec<Block<()>>,
@@ -159,7 +159,7 @@ impl DatabaseConnection<'_> {
             .collect::<Result<Vec<_>, _>>()?)
     }
 
-    #[instrument]
+    #[instrument(skip(self), fields(self.space = ?self.space))]
     fn get_match_query(&self, query: &str) -> Option<String> {
         let split_terms: Vec<_> = Regex::new(r#"\W+"#)
             .unwrap()

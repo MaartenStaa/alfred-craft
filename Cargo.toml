@@ -9,10 +9,10 @@ anyhow = "1.0.98"
 chrono = "0.4.41"
 clap = { version = "4.5.40", features = ["derive"] }
 env_logger = "0.11.8"
-log = "0.4.27"
 plist = "1.7.4"
 r2d2 = "0.8.10"
 r2d2_sqlite = "0.31.0"
+realm-db-reader = "0.1.0"
 regex = "1.11.1"
 rusqlite = "0.37.0"
 serde = { version = "1.0.219", features = ["derive"] }

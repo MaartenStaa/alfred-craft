@@ -81,11 +81,11 @@ async fn main() -> Result<()> {
 
     // Gather information about what spaces are available.
     let context = gather_context()?;
-    log::info!("Found {} spaces.", context.spaces.len());
+    tracing::info!("Found {} spaces.", context.spaces.len());
 
     // If a command is provided, run it directly, rather than entering daemon mode
     if let Some(command) = Args::parse().command {
-        log::info!("Running command directly: {:?}", command);
+        tracing::info!("Running command directly: {:?}", command);
 
         let result = handle_command(&context, command)?;
 
@@ -108,7 +108,7 @@ async fn main() -> Result<()> {
     write_runtime_files(&runtime_dir, port).await?;
     install_signal_cleanup(runtime_dir.clone());
 
-    log::info!("Craft docs Alfred integration is running on port {port}.");
+    tracing::info!("Craft docs Alfred integration is running on port {port}.");
 
     // Track (in)activity via watch channel
     let (tx, rx) = watch::channel(Instant::now());
@@ -116,7 +116,7 @@ async fn main() -> Result<()> {
 
     loop {
         let (stream, _) = listener.accept().await?;
-        log::info!("Accepted connection from {}", stream.peer_addr()?);
+        tracing::info!("Accepted connection from {}", stream.peer_addr()?);
 
         tokio::spawn(handle_request(context.clone(), stream, tx.clone()));
     }
@@ -164,12 +164,12 @@ async fn handle_request(
         assert!(line_split[line_split.len() - 1].is_empty());
         line_split.pop();
 
-        log::info!("Received command: {:?}, split from {line:?}", line_split);
+        tracing::info!("Received command: {:?}, split from {line:?}", line_split);
 
         let result = match SocketArgs::try_parse_from(line_split.into_iter()) {
             Ok(args) => handle_command(&context, args.command)?,
             Err(e) => {
-                log::error!("Failed to parse command: {}", e);
+                tracing::error!("Failed to parse command: {}", e);
 
                 let error_item = ItemBuilder::new("Error parsing command")
                     .subtitle(format!("Error: {}", e))
@@ -201,7 +201,7 @@ async fn monitor_timeout(mut rx: Receiver<Instant>, runtime_dir: PathBuf) {
                 // Got activity update, restart loop
             }
             _ = tokio::time::sleep_until(next_deadline) => {
-                log::warn!("Idle for {:?}, shutting down.", TIMEOUT);
+                tracing::warn!("Idle for {:?}, shutting down.", TIMEOUT);
 
                 // Cleanup socket and exit
                 let _ = tokio::fs::remove_file(runtime_dir).await;
@@ -214,7 +214,7 @@ async fn monitor_timeout(mut rx: Receiver<Instant>, runtime_dir: PathBuf) {
 #[instrument]
 fn get_runtime_dir() -> PathBuf {
     let Some(alfred_workflow_cache) = alfred::env::workflow_cache() else {
-        log::error!(
+        tracing::error!(
             "Could not find the Alfred workflow cache directory. Please run daemon mode from within Alfred."
         );
         process::exit(1);
@@ -251,7 +251,7 @@ fn install_signal_cleanup(runtime_dir: PathBuf) {
             _ = signal.recv() => (),
         }
 
-        log::warn!("signal: cleaning up runtime files");
+        tracing::warn!("signal: cleaning up runtime files");
         let _ = cleanup_runtime_files(&runtime_dir);
         process::exit(0);
     });
@@ -270,9 +270,9 @@ fn gather_context() -> Result<Context> {
     Ok(Context { spaces, databases })
 }
 
-#[instrument]
+#[instrument(skip(context))]
 fn handle_command(context: &Context, command: Command) -> anyhow::Result<Vec<Item<'static>>> {
-    log::info!("Handling command: {:?}", command);
+    tracing::info!("Handling command: {:?}", command);
 
     let result = match command {
         Command::Recent => recent(),
@@ -283,7 +283,7 @@ fn handle_command(context: &Context, command: Command) -> anyhow::Result<Vec<Ite
         Command::Task { query: input } => task(context, input),
     }?;
 
-    log::info!("command produced result {result:?}");
+    tracing::info!("command produced result {result:?}");
 
     Ok(result)
 }
@@ -296,20 +296,20 @@ fn recent() -> Result<Vec<Item<'static>>> {
 #[instrument(skip(context))]
 fn navigate(context: &Context, target: Option<String>) -> Result<Vec<Item<'static>>> {
     let mut result = vec![];
-    for db in &context.databases {
+    for (index, db) in context.databases.iter().enumerate() {
         let connection = db.get_connection()?;
-        result.extend(
-            connection
-                .search_pages(target.as_deref())?
-                .into_iter()
-                .map(Page::into_alfred_item),
-        );
+        let mut pages = connection.search_pages(target.as_deref())?;
+
+        let realm = context.spaces[index].get_realm()?;
+        alfred_craft::realm::attach_breadcrumbs_to_pages(&realm, &mut pages)?;
+
+        result.extend(pages.into_iter().map(Page::into_alfred_item));
     }
 
     Ok(result)
 }
 
-#[instrument]
+#[instrument(skip(context))]
 fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> {
     let mut queries = vec![];
     let default_queries = ["today", "yesterday", "tomorrow"];
@@ -331,6 +331,7 @@ fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> 
         None
     };
 
+    // If no default matches, add from defaults
     if queries.is_empty() {
         // We didn't parse any dates, does the rest of the filter, if any, match
         // any default queries?
@@ -349,7 +350,6 @@ fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> 
             default_queries.to_vec()
         };
 
-        // If no default matches, just add all defaults
         queries.extend(
             default_queries
                 .into_iter()
@@ -379,18 +379,25 @@ fn daily(context: &Context, date: Option<String>) -> Result<Vec<Item<'static>>> 
     Ok(items)
 }
 
-#[instrument]
+#[instrument(skip(context))]
 fn search(context: &Context, terms: Option<String>) -> Result<Vec<Item<'static>>> {
     let mut blocks = vec![];
-    for db in &context.databases {
+
+    for (index, db) in context.databases.iter().enumerate() {
         let connection = db.get_connection()?;
-        blocks.extend(connection.search_blocks(terms.as_deref())?);
+        let mut search_results = connection.search_blocks(terms.as_deref())?;
+
+        // Get the folders for the blocks.
+        let realm = context.spaces[index].get_realm()?;
+        alfred_craft::realm::attach_breadcrumbs_to_blocks(&realm, &mut search_results)?;
+
+        blocks.extend(search_results);
     }
 
     Ok(blocks.into_iter().map(Block::into_alfred_item).collect())
 }
 
-#[instrument]
+#[instrument(skip(context))]
 fn spaces(context: &Context) -> Result<Vec<Item<'static>>> {
     let tabs = ["calendar", "search", "documents"];
 
@@ -404,7 +411,7 @@ fn spaces(context: &Context) -> Result<Vec<Item<'static>>> {
         .collect())
 }
 
-#[instrument]
+#[instrument(skip(context))]
 fn task(context: &Context, input: String) -> Result<Vec<Item<'static>>> {
     let (text, dates) = extract_dates(&input, None);
     let task_input = TaskInput::from_parsed_input(text, dates);

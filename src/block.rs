@@ -15,11 +15,14 @@ pub struct Block<T> {
     pub entity_type: String,
     pub document_id: String,
     pub document_name: T,
+    pub breadcrumbs: Option<Vec<String>>,
 }
 
 impl Block<()> {
     #[instrument]
     pub(crate) fn from_row(row: &'_ Row, space: Arc<Space>) -> Result<Self, Error> {
+        tracing::debug!("row: {row:#?}");
+
         Ok(Self {
             id: row.get::<_, String>("id")?,
             content: row.get::<_, String>("content")?,
@@ -29,6 +32,7 @@ impl Block<()> {
             space,
             // requires a separate query
             document_name: (),
+            breadcrumbs: None,
         })
     }
 
@@ -42,6 +46,7 @@ impl Block<()> {
             entity_type: self.entity_type,
             document_id: self.document_id,
             document_name,
+            breadcrumbs: self.breadcrumbs,
         }
     }
 }
@@ -49,16 +54,22 @@ impl Block<()> {
 impl Block<String> {
     #[instrument]
     pub fn into_alfred_item(self) -> alfred::Item<'static> {
+        let mut breadcrumbs = vec![self.space.details.name.as_str()];
+        if let Some(path) = &self.breadcrumbs {
+            breadcrumbs.extend(path.iter().map(|s| s.as_str()));
+        }
+
         ItemBuilder::new(self.content)
-            .subtitle(format!(
-                "{} ⏺ {} ⏺ {}",
-                self.entity_type, self.document_name, self.space.details.name
-            ))
+            .subtitle(breadcrumbs.join(" / "))
             .arg(format!(
                 "craftdocs://open?spaceId={}&blockId={}",
                 self.space.space_id, self.id
             ))
             .uid(self.id)
             .into_item()
+    }
+
+    pub(crate) fn set_breadcrumbs(&mut self, breadcrumbs: Vec<String>) {
+        self.breadcrumbs = Some(breadcrumbs);
     }
 }

@@ -1,6 +1,7 @@
 use alfred::ItemBuilder;
 use anyhow::{Result, anyhow, bail};
 use plist::Value;
+use realm_db_reader::{Group, Realm};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env;
@@ -14,13 +15,20 @@ const POSSIBLE_BUNDLE_IDS: [&str; 2] = ["com.lukilabs.lukiapp", "com.lukilabs.lu
 
 #[derive(Debug, Clone)]
 pub struct Space {
-    pub path: PathBuf,
+    pub database_path: PathBuf,
+    pub realm_path: PathBuf,
     pub space_id: String,
     pub primary: bool,
     pub details: SpaceDetails,
 }
 
 impl Space {
+    #[instrument]
+    pub fn get_realm(&self) -> Result<Group> {
+        let realm = Realm::open(&self.realm_path)?;
+        realm.into_group()
+    }
+
     #[instrument]
     pub fn as_alfred_item(&self, tab: Option<&str>) -> alfred::Item<'static> {
         match tab {
@@ -86,8 +94,11 @@ fn get_craft_data_paths() -> Option<CraftPaths> {
 }
 
 #[instrument]
-fn build_filter_pattern_for_existing_realms(data_root: &Path) -> Result<Regex> {
+fn build_filter_pattern_for_existing_realms(
+    data_root: &Path,
+) -> Result<(Regex, HashMap<String, PathBuf>)> {
     let mut space_ids = vec![];
+    let mut space_realms = HashMap::new();
     for entry in data_root.read_dir()? {
         let entry = entry?;
         if entry.file_type()?.is_file() {
@@ -102,14 +113,18 @@ fn build_filter_pattern_for_existing_realms(data_root: &Path) -> Result<Regex> {
                     continue;
                 };
 
-                space_ids.push(space_id);
+                space_ids.push(space_id.clone());
+                space_realms.insert(space_id, path);
             }
         }
     }
 
     let space_ids = space_ids.join("|");
 
-    Ok(Regex::new(&format!(r"(?:{space_ids})[^\.]*\.sqlite$"))?)
+    Ok((
+        Regex::new(&format!(r"(?:{space_ids})[^\.]*\.sqlite$"))?,
+        space_realms,
+    ))
 }
 
 #[instrument]
@@ -150,8 +165,10 @@ pub fn get_spaces() -> Result<Vec<Space>> {
     };
     let index_databases_path = data_root.join("Search");
 
-    let Ok(database_pattern) = build_filter_pattern_for_existing_realms(&data_root) else {
-        eprintln!("Could not build a regex pattern for existing realms.");
+    let Ok((database_pattern, mut space_realms)) =
+        build_filter_pattern_for_existing_realms(&data_root)
+    else {
+        tracing::error!("Could not build a regex pattern for existing realms.");
         std::process::exit(1);
     };
 
@@ -179,7 +196,10 @@ pub fn get_spaces() -> Result<Vec<Space>> {
             .unwrap_or_default();
         spaces.push(Space {
             primary: !filename.contains("||"),
-            path: entry.path(),
+            database_path: entry.path(),
+            realm_path: space_realms
+                .remove(&space_id)
+                .ok_or_else(|| anyhow!("failed to find realm path for space {space_id}"))?,
             details: space_details
                 .remove(&space_id)
                 .ok_or(anyhow!("failed to find details for space {space_id}"))?,
