@@ -14,6 +14,7 @@ use tokio::sync::watch::{self, Receiver, Sender};
 use tokio::time::{Duration, Instant};
 use tokio::{fs, io};
 use tracing::instrument;
+use tracing::level_filters::LevelFilter;
 #[cfg(debug_assertions)]
 use tracing_chrome::ChromeLayerBuilder;
 use tracing_subscriber::{EnvFilter, Registry, fmt, prelude::*};
@@ -124,7 +125,9 @@ async fn main() -> Result<()> {
 
 fn setup_tracing() -> Box<dyn Any> {
     let fmt_layer = fmt::layer();
-    let filter_layer = EnvFilter::from_default_env().add_directive("info".parse().unwrap());
+    let filter_layer = EnvFilter::builder()
+        .with_default_directive(LevelFilter::INFO.into())
+        .from_env_lossy();
 
     #[cfg(debug_assertions)]
     let (chrome_layer, _guard) = ChromeLayerBuilder::new().build();
